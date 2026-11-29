@@ -16,7 +16,10 @@ class BatchItem(BaseModel):
     features: list[float] = Field(
         ...,
         min_length=1,
-        description="Feature vector; length must equal the base model input dim.",
+        description=(
+            "Feature vector; length must equal the base model input dim and "
+            "every value must be finite (JSON 1e309 parses to inf and is rejected)."
+        ),
         examples=[[0.1, -0.2, 0.3, 0.4, -0.5, 0.6, 0.7, -0.8]],
     )
     external_id: str | None = Field(

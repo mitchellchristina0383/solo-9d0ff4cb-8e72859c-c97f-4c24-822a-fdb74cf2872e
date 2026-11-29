@@ -49,6 +49,28 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 并附带 `timing`（等槽位耗时 vs 计算耗时）和批后 `residency` 快照。
 本批用了 4 个不同适配器而驻留上限是 2，依然一次跑完且顺序与结果同逐条推理一致。
 
+### 非有限特征（浮点溢出）
+
+JSON 里的 `1e309` 会被解析成 `inf`；`NaN` / `Infinity` / `-Infinity` 也是合法 JSON 数值。
+整批特征在**第一次租约之前**统一做形状和有限性检查，任何一行不合法都会让整批返回 `400`：
+
+```json
+{
+  "detail": {
+    "code": "invalid_features",
+    "message": "row 2: feature at position 0 is not finite (inf)",
+    "adapter": "support",
+    "index": 2,
+    "batch_id": "run-42"
+  }
+}
+```
+
+该请求不会加载、pin、等待或淘汰任何适配器，`/adapters` 的 resident / loading / waiting / stats
+保持请求前的状态；即使坏行排在合法行之后，前面的行也不会先被执行。
+若有限特征在矩阵乘法中溢出（如 `1e308 * 1e308`），同样在返回前以同样的 `invalid_features`
+报文拒绝，不会把 `null` 写进 JSON 响应或触发 500。正常有限输入仍按输入顺序逐行计算并返回。
+
 ## 模型与适配器
 
 `tools/build_artifacts.py` 可确定性地重建全部产物：
@@ -98,7 +120,8 @@ pytest -q
 
 覆盖：超限批次顺序与数值一致、并发批共用上限且峰值不超、同一适配器只加载一次、
 加载中占槽、失败归还名额并整批 503、损坏适配器、在用适配器不被淘汰、LRU 淘汰、
-等待者不阻塞命中、`/docs` 与 OpenAPI 可用。
+等待者不阻塞命中、`/docs` 与 OpenAPI 可用、非有限特征（首行/后续行 `1e309`、`NaN`、`±Infinity`）
+整批 400 且不触碰驻留/统计、有限特征溢出 logits 时 400 而非 500。
 
 ## 目录
 

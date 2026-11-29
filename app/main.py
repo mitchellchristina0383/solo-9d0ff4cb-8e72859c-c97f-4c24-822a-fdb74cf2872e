@@ -139,7 +139,13 @@ def create_app(
         response_model=PredictResponse,
         summary="Score one batch; each row names its adapter",
         responses={
-            400: {"model": ErrorDetail, "description": "Bad feature vector"},
+            400: {
+                "model": ErrorDetail,
+                "description": (
+                    "Bad feature vector (wrong length or non-finite value); "
+                    "no adapter is leased for the batch"
+                ),
+            },
             422: {"model": ErrorDetail, "description": "Schema validation error"},
             503: {
                 "model": ErrorDetail,
